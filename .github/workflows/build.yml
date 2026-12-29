@@ -1,0 +1,145 @@
+name: Build HashInat0r
+
+on:
+  workflow_dispatch:
+
+jobs:
+  # =========================================================================
+  # 1. WINDOWS (x64 + windeployqt + Inno Setup Installer)
+  # =========================================================================
+  build-windows:
+    name: Windows x64 Installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+
+      - name: Configure & Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release
+
+      - name: Bundle Qt Dependencies (windeployqt)
+        run: |
+          New-Item -ItemType Directory -Force -Path deploy
+          Copy-Item build\HashInat0r.exe deploy\
+          windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw deploy\HashInat0r.exe
+
+      - name: Build Inno Setup Installer
+        run: iscc installer.iss
+
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HashInat0r-Windows-x64
+          path: installer_output/*.exe
+
+  # =========================================================================
+  # 2. MACOS (Apple Silicon arm64 + macdeployqt + Ad-hoc Sign + DMG)
+  # =========================================================================
+  build-macos:
+    name: macOS Apple Silicon (arm64)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          host: 'mac'
+          target: 'desktop'
+          arch: 'clang_64'
+
+      - name: Configure & Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build build --config Release
+
+      - name: Deploy Qt, Ad-hoc Sign & Create DMG
+        run: |
+          macdeployqt build/HashInat0r.app -always-overwrite
+          codesign --force --deep --sign - build/HashInat0r.app
+          hdiutil create -volname "HashInat0r" -srcfolder build/HashInat0r.app -ov -format UDZO HashInat0r-macOS-arm64.dmg
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HashInat0r-macOS-arm64
+          path: HashInat0r-macOS-arm64.dmg
+
+  # =========================================================================
+  # 3. LINUX (x64 & arm64 AppImage via linuxdeploy)
+  # =========================================================================
+  build-linux:
+    name: Linux AppImage (${{ matrix.arch_name }})
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch_name: x64
+            qt_arch: linux_gcc_64
+            appimage_arch: x86_64
+          - runner: ubuntu-22.04-arm
+            arch_name: arm64
+            qt_arch: linux_gcc_arm64
+            appimage_arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 wget
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          host: 'linux'
+          target: 'desktop'
+          arch: ${{ matrix.qt_arch }}
+
+      - name: Configure & Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --config Release
+          DESTDIR=AppDir cmake --install build
+
+      - name: Create Desktop Entry & Icon for AppImage
+        run: |
+          mkdir -p AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp icon.png AppDir/usr/share/icons/hicolor/256x256/apps/hashinat0r.png
+          cat << 'EOF' > AppDir/usr/share/applications/hashinat0r.desktop
+          [Desktop Entry]
+          Type=Application
+          Name=HashInat0r
+          Exec=HashInat0r %f
+          Icon=hashinat0r
+          Categories=Utility;
+          EOF
+
+      - name: Bundle AppImage (linuxdeploy)
+        run: |
+          wget -q "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${{ matrix.appimage_arch }}.AppImage"
+          wget -q "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-${{ matrix.appimage_arch }}.AppImage"
+          chmod +x linuxdeploy-*.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          export QMAKE=$(which qmake6 || which qmake)
+          export EXTRA_QT_PLUGINS="svg;iconengines;wayland-shell-integration"
+          ./linuxdeploy-${{ matrix.appimage_arch }}.AppImage --appdir AppDir --plugin qt --output appimage
+          mv HashInat0r-*.AppImage HashInat0r-Linux-${{ matrix.arch_name }}.AppImage
+
+      - name: Upload Linux Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HashInat0r-Linux-${{ matrix.arch_name }}
+          path: HashInat0r-Linux-${{ matrix.arch_name }}.AppImage
