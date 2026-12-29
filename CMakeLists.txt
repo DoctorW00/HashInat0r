@@ -43,6 +43,12 @@ target_compile_definitions(HashInat0r PRIVATE
     BLAKE3_NO_AVX512
 )
 
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|ARM64")
+    target_sources(HashInat0r PRIVATE checksums/blake3/blake3_neon.c)
+else()
+    target_compile_definitions(HashInat0r PRIVATE BLAKE3_USE_NEON=0)
+endif()
+
 target_link_libraries(HashInat0r PRIVATE
     Qt::Core
     Qt::Widgets
