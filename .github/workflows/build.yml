@@ -16,10 +16,13 @@ jobs:
       - name: Install Qt 6
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.1'
+          version: '6.8.3'
           host: 'windows'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
 
       - name: Configure & Build
         run: |
@@ -53,7 +56,7 @@ jobs:
       - name: Install Qt 6
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.1'
+          version: '6.8.3'
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
@@ -103,10 +106,11 @@ jobs:
       - name: Install Qt 6
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.1'
+          version: '6.8.3'
           host: 'linux'
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
+          install-deps: 'true'
 
       - name: Configure & Build
         run: |
