@@ -1,4 +1,4 @@
-#include "HashInat0r.h"
+#include "hashinat0r.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
