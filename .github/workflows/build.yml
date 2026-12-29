@@ -119,7 +119,7 @@ jobs:
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build --config Release
-          DESTDIR=AppDir cmake --install build
+          DESTDIR="$PWD/AppDir" cmake --install build
 
       - name: Create Desktop Entry & Icon for AppImage
         run: |
